@@ -61,6 +61,15 @@ interface ResourceSummary {
   regions: { [key: string]: number };
 }
 
+interface Execution {
+  id: number;
+  task_type: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  logs: string[];
+}
+
 const Dashboard: React.FC = () => {
   const theme = useTheme();
   const navigate = useNavigate();
@@ -68,8 +77,8 @@ const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
-  const [resourceSummary, setResourceSummary] =
-    useState<ResourceSummary | null>(null);
+  const [resourceSummary, setResourceSummary] = useState<ResourceSummary | null>(null);
+  const [executions, setExecutions] = useState<Execution[]>([]);
 
   useEffect(() => {
     loadDashboardData();
@@ -87,7 +96,7 @@ const Dashboard: React.FC = () => {
       const resourcesResponse = await axiosClient.get(
         "/resources/list_all_resources",
         {
-          params: { session_id: sessions[0]?.id || 1 }, // Utiliser la première session pour l'exemple
+          params: { session_id: sessions[0]?.id || 1 },
         },
       );
 
@@ -96,7 +105,6 @@ const Dashboard: React.FC = () => {
       const allResources = [...cloud_resources, ...database_resources];
 
       // Construire les stats
-      // Stats simplifiées sans abonnement
       const dashboardStats: DashboardStats = {
         activeProjects: sessions.length,
         totalInstances: allResources.length,
@@ -107,7 +115,7 @@ const Dashboard: React.FC = () => {
         maxExecutions: 100,
       };
 
-      // Construire les projets récents (mock data pour l'exemple)
+      // Construire les projets récents
       const mockProjects: RecentProject[] = sessions
         .slice(0, 4)
         .map((session: any, index: number) => ({
@@ -143,6 +151,12 @@ const Dashboard: React.FC = () => {
         providers: providerCounts,
         regions: { "eu-west-1": allResources.length },
       };
+
+      // Charger l'historique des exécutions
+      const executionsResponse = await axiosClient.get("/dashboard/executions/history", {
+        params: { limit: 20 },
+      });
+      setExecutions(executionsResponse.data.executions || []);
 
       setStats(dashboardStats);
       setRecentProjects(mockProjects);
@@ -440,7 +454,6 @@ const Dashboard: React.FC = () => {
                             }
                             onClick={(e) => {
                               e.stopPropagation();
-                              // Toggle project status
                             }}
                           >
                             {project.status === "active" ? (
@@ -502,14 +515,6 @@ const Dashboard: React.FC = () => {
                   fullWidth
                   variant="outlined"
                   startIcon={<CloudQueue />}
-                  onClick={() => navigate("/resources")}
-                >
-                  Voir Ressources
-                </Button>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<Storage />}
                   onClick={() => navigate("/resources")}
                 >
                   Voir Ressources
@@ -599,6 +604,80 @@ const Dashboard: React.FC = () => {
           )}
         </Stack>
       </Box>
+
+      {/* Historique des actions */}
+      <Box sx={{ mt: 4 }}>
+        <Card>
+          <CardContent>
+            <Typography variant="h6" fontWeight={600} gutterBottom>
+              Historique des actions
+            </Typography>
+            <Stack spacing={2}>
+              {executions.length === 0 ? (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  textAlign="center"
+                  py={3}
+                >
+                  Aucune action exécutée pour le moment
+                </Typography>
+              ) : (
+                executions.map((exe) => (
+                  <Box
+                    key={exe.id}
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      p: 2,
+                      borderRadius: 1,
+                      border: `1px solid ${theme.palette.divider}`,
+                    }}
+                  >
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                      {exe.status === "success" ? (
+                        <CheckCircle color="success" />
+                      ) : exe.status === "failed" ? (
+                        <Error color="error" />
+                      ) : (
+                        <Speed color="warning" />
+                      )}
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight={600}>
+                          {exe.task_type}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {exe.logs?.[0] || "Aucun log"}
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                      <Chip
+                        label={exe.status}
+                        size="small"
+                        color={
+                          exe.status === "success"
+                            ? "success"
+                            : exe.status === "failed"
+                            ? "error"
+                            : "warning"
+                        }
+                      />
+                      <Typography variant="caption" color="text.secondary">
+                        {exe.created_at
+                          ? new Date(exe.created_at).toLocaleString("fr-FR")
+                          : "-"}
+                      </Typography>
+                    </Box>
+                  </Box>
+                ))
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+      </Box>
+
     </Container>
   );
 };
