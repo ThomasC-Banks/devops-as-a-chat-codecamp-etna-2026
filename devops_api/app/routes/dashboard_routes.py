@@ -571,3 +571,44 @@ async def get_audit_snapshot_detail(
             status_code=500,
             detail=f"Erreur lors de la récupération du détail: {str(e)}"
         )
+# =============================================================
+#  Endpoint pour l'historique des exécutions
+# =============================================================
+@router.get("/executions/history")
+async def get_executions_history(
+    limit: int = 20,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Retourne l'historique des exécutions de l'utilisateur
+    """
+    try:
+        executions = (
+            db.query(models.Execution)
+            .filter(models.Execution.user_id == current_user.id)
+            .order_by(models.Execution.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+
+        result = []
+        for exe in executions:
+            result.append({
+                "id": exe.id,
+                "task_type": exe.task_type,
+                "status": exe.status,
+                "created_at": exe.created_at.isoformat() if exe.created_at else None,
+                "updated_at": exe.updated_at.isoformat() if exe.updated_at else None,
+                "logs": [log.message for log in exe.execution_logs],
+            })
+
+        return {
+            "success": True,
+            "count": len(result),
+            "executions": result
+        }
+
+    except Exception as e:
+        logger.error(f"Erreur historique exécutions: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
